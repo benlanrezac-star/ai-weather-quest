@@ -27,10 +27,24 @@ jobs:
           version: "0.11.14"
           python-version: "3.12"
       - run: uv sync --locked --group submit
+      - name: Check secret
+        env:
+          AIWQ_PASSWORD: ${{ secrets.AIWQ_PASSWORD }}
+        run: |
+          if [ -z "$AIWQ_PASSWORD" ]; then
+            echo "::error title=AIWQ_PASSWORD missing::Repository secret AIWQ_PASSWORD is empty or not defined"
+            exit 1
+          fi
+          echo "AIWQ_PASSWORD is set (${#AIWQ_PASSWORD} characters)"
       - name: Submit (skipped if already on ECBox)
         env:
           AIWQ_PASSWORD: ${{ secrets.AIWQ_PASSWORD }}
-        run: uv run --group submit python -m aiwq.submit --submit --skip-if-submitted --log submissions/log.csv
+        run: |
+          set -o pipefail
+          uv run --group submit python -m aiwq.submit --submit --skip-if-submitted --log submissions/log.csv 2>&1 | tee out.txt || {
+            echo "::error title=submit failed::$(grep -E 'Error|Exception' out.txt | tail -1 | cut -c1-300)"
+            exit 1
+          }
       - name: Commit submission log (keeps the schedule active)
         run: |
           git config user.name "github-actions[bot]"
